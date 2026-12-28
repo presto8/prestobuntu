@@ -275,7 +275,8 @@ clone_or_pull() {
         fi
         git -C "$dest" pull --ff-only || die "failed to update $(basename "$dest")"
         if [[ -f "$dest/.gitmodules" ]]; then
-            git -C "$dest" submodule update --init --recursive ||:
+            git -C "$dest" submodule update --init --recursive ||
+                die "failed to update submodules in $(basename "$dest")"
         fi
     elif [[ -e "$dest" ]]; then
         if [[ ! -d "$dest" || -n $(ls -A -- "$dest") ]]; then
@@ -317,7 +318,21 @@ EOF
 
     mapfile -d $'\0' rcfiles < <(find "$ZPREZTODIR/runcoms" -name 'z*' -type f -print0)
     for rcfile in "${rcfiles[@]}"; do
-        ln -sf "$rcfile" "$ZDOTDIR/.$(basename "$rcfile")"
+        local dest="$ZDOTDIR/.$(basename "$rcfile")"
+        # leave an already-correct symlink alone
+        if [[ -L "$dest" &&
+              "$(readlink -f -- "$dest")" == "$(readlink -f -- "$rcfile")" ]]; then
+            continue
+        fi
+        # preserve an existing file or symlink before replacing it
+        if [[ -e "$dest" || -L "$dest" ]]; then
+            local n=1
+            while [[ -e "$dest.bak.$n" || -L "$dest.bak.$n" ]]; do
+                ((n += 1))
+            done
+            cp -a -- "$dest" "$dest.bak.$n"
+        fi
+        ln -sf "$rcfile" "$dest"
     done
 
     # zsh-autosuggestions
