@@ -265,7 +265,11 @@ clone_or_pull() {
     shift 2
     if [[ -e "$dest/.git" ]]; then
         info "updating $(basename "$dest")"
-        if [[ -n $(git -C "$dest" status --porcelain) ]]; then
+        local status
+        if ! status=$(git -C "$dest" status --porcelain); then
+            die "cannot inspect $(basename "$dest"): not a valid git checkout"
+        fi
+        if [[ -n $status ]]; then
             info "skipping update of $(basename "$dest"): checkout has local changes"
             return 0
         fi
