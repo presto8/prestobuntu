@@ -272,10 +272,26 @@ clone_or_pull() {
     : "clone_or_pull <url> <dest> [extra git-clone args...]"
     local url=$1 dest=$2
     shift 2
-    if [[ -d "$dest/.git" ]]; then
+    if [[ -e "$dest/.git" ]]; then
         info "updating $(basename "$dest")"
-        # don't abort the run if the checkout is dirty or has no upstream
-        git -C "$dest" pull --ff-only ||:
+        if [[ -n $(git -C "$dest" status --porcelain) ]]; then
+            info "skipping update of $(basename "$dest"): checkout has local changes"
+            return 0
+        fi
+        if ! git -C "$dest" rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+            info "skipping update of $(basename "$dest"): no upstream branch"
+            return 0
+        fi
+        git -C "$dest" pull --ff-only || die "failed to update $(basename "$dest")"
+        if [[ -f "$dest/.gitmodules" ]]; then
+            git -C "$dest" submodule update --init --recursive ||:
+        fi
+    elif [[ -e "$dest" ]]; then
+        if [[ ! -d "$dest" || -n $(ls -A -- "$dest") ]]; then
+            die "cannot clone $(basename "$dest"): $dest exists and is not a git checkout"
+        fi
+        info "cloning $(basename "$dest")"
+        git clone "$@" "$url" "$dest"
     else
         info "cloning $(basename "$dest")"
         git clone "$@" "$url" "$dest"
